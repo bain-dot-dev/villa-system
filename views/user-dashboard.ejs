@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>User Dashboard - Casa Bella</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<nav>
+    <a href="/dashboard">Dashboard</a>
+    <a href="#" onclick="openReservationsModal()">My Reservations</a>
+    <a href="#" onclick="localStorage.removeItem('token'); localStorage.removeItem('user'); window.location.href='/login';" style="float:right;">Logout</a>
+</nav>
+
+<div class="container">
+<h1 id="welcomeMsg">Welcome!</h1>
+<hr>
+<h2>Available Villas</h2>
+<div id="villasContainer">Loading villas...</div>
+</div>
+
+<!-- RESERVE MODAL -->
+<div id="reservationModal" class="modal">
+<div class="modal-content">
+<span class="close" onclick="closeModal()">&times;</span>
+<h3>Reserve Villa</h3>
+
+<form id="reserveForm">
+    <input type="hidden" name="villa_id" id="villa_id">
+    <label>Check-in:</label>
+    <input type="date" name="checkin" id="checkin" required>
+    <label>Check-out:</label>
+    <input type="date" name="checkout" id="checkout" required>
+    <label>Guests:</label>
+    <input type="number" name="guests" id="guests" min="1" required>
+    <div id="reserveMessage"></div>
+    <button type="submit">Confirm Reservation</button>
+</form>
+</div>
+</div>
+
+<!-- MY RESERVATIONS MODAL -->
+<div id="myReservationsModal" class="modal">
+<div class="modal-content">
+<span class="close" onclick="closeReservationsModal()">&times;</span>
+<h3>My Reservations</h3>
+<div id="reservationsContainer">Loading...</div>
+</div>
+</div>
+
+<script src="/js/gallery.js"></script>
+<script>
+var token = localStorage.getItem('token');
+var userData = JSON.parse(localStorage.getItem('user') || '{}');
+
+if (!token) {
+    window.location.href = '/login';
+}
+
+// Set welcome message
+document.getElementById('welcomeMsg').textContent = 'Welcome, ' + (userData.name || 'User') + '!';
+
+// Load villas
+async function loadVillas() {
+    try {
+        var response = await fetch('/api/villas');
+        var villas = await response.json();
+        var container = document.getElementById('villasContainer');
+        container.innerHTML = '';
+
+        villas.forEach(function(villa) {
+            if (!villa.images || villa.images.length === 0) return;
+
+            var div = document.createElement('div');
+            div.className = 'villa';
+
+            var arrowsHtml = '';
+            var indicatorsHtml = '';
+            if (villa.images.length > 1) {
+                arrowsHtml =
+                    '<button class="carousel-btn carousel-prev" onclick="manualNav(\'' + villa._id + '\', function(){ prevImage(\'' + villa._id + '\') })">&#10094;</button>' +
+                    '<button class="carousel-btn carousel-next" onclick="manualNav(\'' + villa._id + '\', function(){ nextImage(\'' + villa._id + '\') })">&#10095;</button>';
+                indicatorsHtml = '<div class="carousel-indicators" id="indicators-' + villa._id + '">' +
+                    villa.images.map(function(img, index) {
+                        return '<span class="indicator ' + (index === 0 ? 'active' : '') + '" onclick="manualNav(\'' + villa._id + '\', function(){ showImage(\'' + villa._id + '\', ' + index + ') })"></span>';
+                    }).join('') + '</div>';
+            }
+
+            div.innerHTML =
+                '<h3>' + villa.name + '</h3>' +
+                '<p>Price: &#8369;' + villa.price + '</p>' +
+                '<div class="carousel" onmouseenter="pauseCarousel(\'' + villa._id + '\')" onmouseleave="resumeCarousel(\'' + villa._id + '\')">' +
+                    '<img id="main-' + villa._id + '" src="/uploads/' + villa.images[0] + '" class="main-img">' +
+                    arrowsHtml +
+                    indicatorsHtml +
+                '</div>' +
+                '<div style="margin: 8px 0;"><button onclick="openModal(\'' + villa._id + '\')">Reserve</button></div>' +
+                '<div id="thumbs-' + villa._id + '" class="thumbnail-strip">' +
+                villa.images.map(function(img, index) {
+                    return '<img src="/uploads/' + img + '" class="thumbnail ' + (index === 0 ? 'active' : '') + '" onclick="manualNav(\'' + villa._id + '\', function(){ showImage(\'' + villa._id + '\', ' + index + ') })">';
+                }).join('') +
+                '</div>';
+
+            container.appendChild(div);
+            initGallery(villa._id, villa.images);
+        });
+    } catch (err) {
+        document.getElementById('villasContainer').innerHTML = '<p class="error">Failed to load villas.</p>';
+    }
+}
+
+// Load reservations
+async function loadReservations() {
+    try {
+        var response = await fetch('/api/reservations/mine', {
+            headers: { 'Authorization': 'Bearer ' + token }
+        });
+        var reservations = await response.json();
+        var container = document.getElementById('reservationsContainer');
+
+        if (reservations.length === 0) {
+            container.innerHTML = '<p>You have no reservations yet.</p>';
+            return;
+        }
+
+        var html = '<table><tr><th>Villa</th><th>Check-in</th><th>Check-out</th><th>Guests</th><th>Status</th><th>Booked At</th></tr>';
+        reservations.forEach(function(res) {
+            var status = res.status || 'pending';
+            html += '<tr>' +
+                '<td>' + (res.villaId ? res.villaId.name : 'N/A') + '</td>' +
+                '<td>' + new Date(res.checkin).toLocaleDateString() + '</td>' +
+                '<td>' + new Date(res.checkout).toLocaleDateString() + '</td>' +
+                '<td>' + res.guests + '</td>' +
+                '<td class="' + status + '">' + status.charAt(0).toUpperCase() + status.slice(1) + '</td>' +
+                '<td>' + new Date(res.createdAt).toLocaleDateString() + '</td>' +
+                '</tr>';
+        });
+        html += '</table>';
+        container.innerHTML = html;
+    } catch (err) {
+        document.getElementById('reservationsContainer').innerHTML = '<p class="error">Failed to load reservations.</p>';
+    }
+}
+
+// Reserve form submission
+document.getElementById('reserveForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    var msgDiv = document.getElementById('reserveMessage');
+    msgDiv.innerHTML = '';
+
+    try {
+        var response = await fetch('/api/reservations', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + token
+            },
+            body: JSON.stringify({
+                villaId: document.getElementById('villa_id').value,
+                checkin: document.getElementById('checkin').value,
+                checkout: document.getElementById('checkout').value,
+                guests: parseInt(document.getElementById('guests').value)
+            })
+        });
+
+        var data = await response.json();
+
+        if (response.ok) {
+            msgDiv.innerHTML = '<p class="success">Reservation submitted successfully!</p>';
+            setTimeout(function() { closeModal(); }, 1500);
+        } else {
+            msgDiv.innerHTML = '<p class="error">' + (data.message || 'Reservation failed') + '</p>';
+        }
+    } catch (err) {
+        msgDiv.innerHTML = '<p class="error">Connection error. Please try again.</p>';
+    }
+});
+
+// Override modal open to also load reservations
+var origOpenReservations = openReservationsModal;
+openReservationsModal = function() {
+    loadReservations();
+    origOpenReservations();
+};
+
+loadVillas();
+</script>
+
+</body>
+</html>

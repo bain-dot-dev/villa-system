@@ -1,0 +1,52 @@
+<%- include('partials/header', { title: 'Villa Scheduling', user: typeof user !== 'undefined' ? user : null }) %>
+
+<h1>Welcome to Casa Bella Private Resort</h1>
+<p>Book your luxury villa today.</p>
+<hr>
+<h2>Available Villas</h2>
+
+<!-- Load gallery.js BEFORE villa loop so initGallery is defined -->
+<script src="/js/gallery.js"></script>
+
+<% villas.forEach(function(villa) { %>
+    <% if (villa.images && villa.images.length > 0) { %>
+    <div class="villa">
+        <h3><%= villa.name %></h3>
+        <p>Price: &#8369;<%= villa.price %></p>
+
+        <!-- Carousel container -->
+        <div class="carousel"
+             onmouseenter="pauseCarousel('<%= villa._id %>')"
+             onmouseleave="resumeCarousel('<%= villa._id %>')">
+
+            <img id="main-<%= villa._id %>" src="/uploads/<%= villa.images[0] %>" class="main-img">
+
+            <% if (villa.images.length > 1) { %>
+            <!-- Prev/Next overlay arrows -->
+            <button class="carousel-btn carousel-prev" onclick="manualNav('<%= villa._id %>', function(){ prevImage('<%= villa._id %>') })">&#10094;</button>
+            <button class="carousel-btn carousel-next" onclick="manualNav('<%= villa._id %>', function(){ nextImage('<%= villa._id %>') })">&#10095;</button>
+
+            <!-- Dot indicators -->
+            <div class="carousel-indicators" id="indicators-<%= villa._id %>">
+                <% villa.images.forEach(function(img, index) { %>
+                    <span class="indicator <%= index === 0 ? 'active' : '' %>" onclick="manualNav('<%= villa._id %>', function(){ showImage('<%= villa._id %>', <%= index %>) })"></span>
+                <% }); %>
+            </div>
+            <% } %>
+        </div>
+
+        <!-- Thumbnails -->
+        <div id="thumbs-<%= villa._id %>" class="thumbnail-strip">
+            <% villa.images.forEach(function(img, index) { %>
+                <img src="/uploads/<%= img %>" class="thumbnail <%= index === 0 ? 'active' : '' %>" onclick="manualNav('<%= villa._id %>', function(){ showImage('<%= villa._id %>', <%= index %>) })">
+            <% }); %>
+        </div>
+
+        <script>
+            initGallery('<%= villa._id %>', <%- JSON.stringify(villa.images) %>);
+        </script>
+    </div>
+    <% } %>
+<% }); %>
+
+<%- include('partials/footer') %>

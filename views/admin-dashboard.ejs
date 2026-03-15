@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Admin Dashboard - Casa Bella</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<div class="navbar">
+    <h2>Casa Bella Admin Panel</h2>
+    <div>
+        <a href="/admin">Villas</a>
+        <a href="#reservations">Reservations</a>
+        <a href="#" onclick="localStorage.removeItem('token'); localStorage.removeItem('user'); window.location.href='/login';">Logout</a>
+    </div>
+</div>
+
+<div class="container">
+
+<!-- ADD VILLA -->
+<h2>Add New Villa</h2>
+<form id="addVillaForm" enctype="multipart/form-data">
+    <input type="text" name="name" id="villaName" placeholder="Villa Name" required>
+    <input type="number" name="price" id="villaPrice" placeholder="Villa Price" step="0.01" required>
+    <label>Upload up to 5 Images:</label>
+    <input type="file" name="images" id="villaImages" multiple required accept="image/*">
+    <div id="villaMessage"></div>
+    <button type="submit" style="background:#28a745;color:white;">Add Villa</button>
+</form>
+
+<hr>
+
+<!-- EXISTING VILLAS -->
+<h2>Existing Villas</h2>
+<div id="villasContainer">Loading villas...</div>
+
+<hr>
+
+<!-- RESERVATIONS SECTION -->
+<h2 id="reservations">Reservations</h2>
+<div id="reservationsContainer">Loading reservations...</div>
+
+</div>
+
+<script>
+var token = localStorage.getItem('token');
+var userData = JSON.parse(localStorage.getItem('user') || '{}');
+
+if (!token || userData.role !== 'admin') {
+    window.location.href = '/login';
+}
+
+// Load villas
+async function loadVillas() {
+    try {
+        var response = await fetch('/api/villas');
+        var villas = await response.json();
+        var container = document.getElementById('villasContainer');
+        container.innerHTML = '';
+
+        villas.forEach(function(villa) {
+            var div = document.createElement('div');
+            div.className = 'villa-card';
+
+            var imagesHtml = '';
+            if (villa.images) {
+                villa.images.forEach(function(img) {
+                    imagesHtml += '<img src="/uploads/' + img + '" width="120" style="margin-right:5px;">';
+                });
+            }
+
+            div.innerHTML =
+                '<h3>' + villa.name + '</h3>' +
+                '<p>Price: &#8369;' + villa.price + '</p>' +
+                imagesHtml +
+                '<div style="margin-top:10px;">' +
+                    '<button class="delete" onclick="deleteVilla(\'' + villa._id + '\')">Delete Villa</button>' +
+                '</div>';
+
+            container.appendChild(div);
+        });
+    } catch (err) {
+        document.getElementById('villasContainer').innerHTML = '<p class="error">Failed to load villas.</p>';
+    }
+}
+
+// Delete villa
+async function deleteVilla(id) {
+    if (!confirm('Are you sure you want to delete this villa?')) return;
+
+    try {
+        var response = await fetch('/api/villas/' + id, {
+            method: 'DELETE',
+            headers: { 'Authorization': 'Bearer ' + token }
+        });
+
+        if (response.ok) {
+            loadVillas();
+            loadReservations();
+        } else {
+            var data = await response.json();
+            alert(data.message || 'Failed to delete villa');
+        }
+    } catch (err) {
+        alert('Connection error');
+    }
+}
+
+// Load reservations
+async function loadReservations() {
+    try {
+        var response = await fetch('/api/reservations', {
+            headers: { 'Authorization': 'Bearer ' + token }
+        });
+        var reservations = await response.json();
+        var container = document.getElementById('reservationsContainer');
+
+        if (reservations.length === 0) {
+            container.innerHTML = '<p>No reservations yet.</p>';
+            return;
+        }
+
+        var html = '<table><tr><th>User</th><th>Villa</th><th>Check-in</th><th>Check-out</th><th>Guests</th><th>Status</th><th>Action</th></tr>';
+        reservations.forEach(function(res) {
+            var userName = res.userId ? res.userId.name : 'N/A';
+            var villaName = res.villaId ? res.villaId.name : 'N/A';
+            var status = res.status || 'pending';
+
+            var actionHtml = 'No Action';
+            if (status === 'pending') {
+                actionHtml =
+                    '<button class="approve" onclick="updateStatus(\'' + res._id + '\', \'confirmed\')">Approve</button> ' +
+                    '<button class="reject" onclick="updateStatus(\'' + res._id + '\', \'cancelled\')">Reject</button>';
+            }
+
+            html += '<tr>' +
+                '<td>' + userName + '</td>' +
+                '<td>' + villaName + '</td>' +
+                '<td>' + new Date(res.checkin).toLocaleDateString() + '</td>' +
+                '<td>' + new Date(res.checkout).toLocaleDateString() + '</td>' +
+                '<td>' + res.guests + '</td>' +
+                '<td>' + status.charAt(0).toUpperCase() + status.slice(1) + '</td>' +
+                '<td>' + actionHtml + '</td>' +
+                '</tr>';
+        });
+        html += '</table>';
+        container.innerHTML = html;
+    } catch (err) {
+        document.getElementById('reservationsContainer').innerHTML = '<p class="error">Failed to load reservations.</p>';
+    }
+}
+
+// Update reservation status
+async function updateStatus(id, status) {
+    try {
+        var response = await fetch('/api/reservations/' + id + '/status', {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + token
+            },
+            body: JSON.stringify({ status: status })
+        });
+
+        if (response.ok) {
+            loadReservations();
+        } else {
+            var data = await response.json();
+            alert(data.message || 'Failed to update status');
+        }
+    } catch (err) {
+        alert('Connection error');
+    }
+}
+
+// Add villa form
+document.getElementById('addVillaForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    var msgDiv = document.getElementById('villaMessage');
+    msgDiv.innerHTML = '';
+
+    var formData = new FormData();
+    formData.append('name', document.getElementById('villaName').value);
+    formData.append('price', document.getElementById('villaPrice').value);
+
+    var files = document.getElementById('villaImages').files;
+    for (var i = 0; i < files.length; i++) {
+        formData.append('images', files[i]);
+    }
+
+    try {
+        var response = await fetch('/api/villas', {
+            method: 'POST',
+            headers: { 'Authorization': 'Bearer ' + token },
+            body: formData
+        });
+
+        var data = await response.json();
+
+        if (response.ok) {
+            msgDiv.innerHTML = '<p class="success">Villa added successfully!</p>';
+            document.getElementById('addVillaForm').reset();
+            loadVillas();
+        } else {
+            msgDiv.innerHTML = '<p class="error">' + (data.message || 'Failed to add villa') + '</p>';
+        }
+    } catch (err) {
+        msgDiv.innerHTML = '<p class="error">Connection error. Please try again.</p>';
+    }
+});
+
+loadVillas();
+loadReservations();
+</script>
+
+</body>
+</html>

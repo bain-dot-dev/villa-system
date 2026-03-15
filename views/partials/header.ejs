@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title><%= typeof title !== 'undefined' ? title : 'Villa Scheduling' %></title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<nav>
+    <a href="/">Home</a>
+    <a href="/about">About Us</a>
+    <a href="/contact">Contact</a>
+
+    <% if (typeof user !== 'undefined' && user) { %>
+        <% if (user.role === 'admin') { %>
+            <a href="/admin">Dashboard</a>
+        <% } else { %>
+            <a href="/dashboard">Dashboard</a>
+        <% } %>
+        <a href="#" onclick="localStorage.removeItem('token'); localStorage.removeItem('user'); window.location.href='/login';" style="float:right; color: #ff6b6b;">Logout</a>
+    <% } else { %>
+        <a href="/login" style="float:right;">Login</a>
+        <a href="/register" style="float:right;">Register</a>
+    <% } %>
+</nav>
+
+<div class="container">

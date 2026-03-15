@@ -1,0 +1,72 @@
+<%- include('partials/header', { title: 'Register - Casa Bella', user: null }) %>
+
+<div class="auth-wrapper">
+    <div class="auth-card">
+        <h2 class="auth-title">Create Account</h2>
+        <p class="auth-subtitle">Join Casa Bella Private Resort</p>
+
+        <div id="registerMessage"></div>
+
+        <form id="registerForm">
+            <div class="form-group">
+                <label class="form-label">Full Name</label>
+                <input type="text" name="name" id="name" class="form-input" placeholder="Enter your full name" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Email</label>
+                <input type="email" name="email" id="email" class="form-input" placeholder="Enter your email" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Password</label>
+                <input type="password" name="password" id="password" class="form-input" placeholder="Minimum 8 characters" required>
+            </div>
+
+            <label class="checkbox-label">
+                <input type="checkbox" id="showPassword" class="checkbox-input"> Show Password
+            </label>
+
+            <button type="submit" class="auth-btn">Sign Up</button>
+        </form>
+
+        <p class="auth-footer">Already have an account? <a href="/login">Login here</a></p>
+    </div>
+</div>
+
+<script>
+document.getElementById('showPassword').addEventListener('change', function() {
+    document.getElementById('password').type = this.checked ? 'text' : 'password';
+});
+
+document.getElementById('registerForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    var msgDiv = document.getElementById('registerMessage');
+    msgDiv.innerHTML = '';
+
+    try {
+        var response = await fetch('/api/auth/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                name: document.getElementById('name').value,
+                email: document.getElementById('email').value,
+                password: document.getElementById('password').value
+            })
+        });
+
+        var data = await response.json();
+
+        if (response.ok) {
+            msgDiv.innerHTML = '<p class="success">Registration successful! <a href="/login">Login here</a></p>';
+        } else {
+            var errorMsg = data.message || (data.errors ? data.errors.map(function(e) { return e.msg; }).join(', ') : 'Registration failed');
+            msgDiv.innerHTML = '<p class="error">' + errorMsg + '</p>';
+        }
+    } catch (err) {
+        msgDiv.innerHTML = '<p class="error">Connection error. Please try again.</p>';
+    }
+});
+</script>
+
+<%- include('partials/footer') %>
